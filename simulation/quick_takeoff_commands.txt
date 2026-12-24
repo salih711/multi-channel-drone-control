@@ -1,0 +1,13 @@
+بعد ما يستقر SITL ويطلع لك موجه STABILIZE> أو GUIDED>
+(انتظر لين تشوف "AP: EKF3 IMU1 origin set" قبل لا تبدأ)
+
+انسخ والصق هذي الأسطر واحد تلو الثاني (ما تلصقهم كلهم مرة وحدة):
+
+mode guided
+arm throttle
+takeoff 10
+
+لو "arm throttle" رجع "FAILED - Need Position Estimate":
+انتظر 5-10 ثواني وكرر arm throttle مرة ثانية.
+
+بعد ما توصل height 10 تقريباً، الطائرة جاهزة للتحكم من ويندوز.

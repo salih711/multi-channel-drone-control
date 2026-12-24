@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ريموت الدرون</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+        body { font-family: 'Arial', sans-serif; height: 100vh; overflow: hidden; background: #000; }
+        .container { position: relative; width: 100vw; height: 100vh; }
+
+        .camera-bg { position: absolute; inset: 0; z-index: 1; background: #000; }
+        .camera-bg img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+        .controls { position: absolute; inset: 0; z-index: 10; pointer-events: none; transition: opacity 0.2s; }
+        .controls > * { pointer-events: auto; }
+        .controls.hidden { opacity: 0; }
+        .controls.hidden > * { pointer-events: none; }
+
+        .stick-container { position: absolute; bottom: 25px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+        .stick-move { right: 25px; }
+        .stick-alt  { left: 25px; }
+        .stick-base { width: 170px; height: 170px; background: rgba(255,255,255,0.06); border: 2px solid rgba(102,126,234,0.6); border-radius: 50%; position: relative; display: flex; align-items: center; justify-content: center; touch-action: none; }
+        .stick-knob { width: 55px; height: 55px; background: radial-gradient(circle at 35% 35%, rgba(102,126,234,0.9), rgba(118,75,162,0.85)); border-radius: 50%; box-shadow: 0 4px 15px rgba(102,126,234,0.6); transition: all 0.05s; border: 2px solid rgba(255,255,255,0.3); }
+        .stick-label { color: rgba(255,255,255,0.85); font-size: 12px; font-weight: bold; background: rgba(0,0,0,0.45); padding: 4px 12px; border-radius: 12px; }
+
+        .center-buttons { position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
+        .btn { width: 56px; height: 56px; border-radius: 50%; border: 2px solid rgba(102,126,234,0.7); background: rgba(0,0,0,0.4); color: #fff; font-size: 22px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .btn:active { transform: scale(0.92); }
+        .btn.danger { border-color: rgba(255,107,107,0.8); color: rgba(255,120,120,1); }
+
+        .telemetry { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 70vw; }
+        .telem-item { background: rgba(0,0,0,0.45); border: 1px solid rgba(102,126,234,0.5); color: #fff; padding: 5px 10px; border-radius: 8px; text-align: center; min-width: 72px; }
+        .telem-label { font-size: 10px; opacity: 0.7; }
+        .telem-value { font-size: 15px; font-weight: bold; }
+        .ok { color: #2ecc71; } .warn { color: #f1c40f; } .bad { color: #ff6b6b; }
+
+        /* [تعديل 5] حالة القنوات */
+        .channels { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 5px; }
+        .ch { display: flex; align-items: center; gap: 7px; background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 5px 10px; border-radius: 14px; font-size: 13px; font-weight: bold; min-width: 118px; }
+        .dot { width: 12px; height: 12px; border-radius: 50%; background: #777; flex: none; }
+        .dot.ok { background: #2ecc71; box-shadow: 0 0 8px #2ecc71; }
+        .dot.weak { background: #f1c40f; box-shadow: 0 0 8px #f1c40f; }
+        .dot.lost { background: #ff4d4d; box-shadow: 0 0 10px #ff4d4d; animation: blink 0.8s infinite; }
+        @keyframes blink { 50% { opacity: 0.35; } }
+        .ch small { font-weight: normal; opacity: 0.75; font-size: 11px; }
+        .events-btn { background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.2); color: #fff; border-radius: 14px; font-size: 12px; padding: 5px 10px; }
+        .events { display: none; background: rgba(0,0,0,0.8); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: #fff; font-size: 11px; padding: 6px 8px; max-height: 40vh; overflow-y: auto; width: 230px; direction: ltr; text-align: left; }
+        .events.open { display: block; }
+        .events div { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+        .ev-ok { color: #2ecc71; } .ev-lost { color: #ff6b6b; } .ev-weak { color: #f1c40f; } .ev-px { color: #9fb3ff; }
+
+        /* [تعديل 7] لوحة الطيف */
+        .spec { display: none; position: absolute; z-index: 30; top: 60px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 80px); overflow-y: auto; background: rgba(8,10,16,0.92); border: 1px solid rgba(102,126,234,0.6); border-radius: 12px; color: #fff; padding: 10px 12px; }
+        .spec.open { display: block; }
+        .spec-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+        .spec-head button { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); color: #fff; border-radius: 8px; padding: 5px 9px; font-size: 12px; }
+        .spec-meta { font-size: 11px; opacity: 0.75; margin: 4px 0 6px; }
+        .band { margin-top: 10px; }
+        .band-title { display: flex; justify-content: space-between; font-size: 13px; font-weight: bold; }
+        .band canvas { width: 100%; height: 110px; display: block; margin-top: 4px; background: rgba(255,255,255,0.03); border-radius: 6px; }
+        .legend { display: flex; gap: 10px; font-size: 11px; opacity: 0.85; margin-top: 8px; flex-wrap: wrap; }
+        .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-inline-end: 4px; vertical-align: middle; }
+        .spec-err { color: #ff6b6b; font-size: 12px; margin-top: 6px; }
+
+        .status { position: absolute; bottom: 210px; left: 12px; color: rgba(102,220,180,1); font-size: 12px; padding: 6px 12px; background: rgba(0,0,0,0.45); border-radius: 15px; max-width: 30vw; }
+
+        .toggle-btn { position: absolute; top: 12px; right: 12px; z-index: 20; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.4); background: rgba(0,0,0,0.45); color: #fff; font-size: 20px; }
+
+        /* [جديد] عرض اللف + مخرجات المحركات */
+        .yaw-panel { position: absolute; top: 70px; right: 12px; background: rgba(0,0,0,0.55); border: 1px solid rgba(102,126,234,0.5); border-radius: 10px; padding: 8px; color: #fff; width: 190px; }
+        .yaw-panel label { font-size: 11px; display: flex; gap: 6px; align-items: center; }
+        .yaw-btns { display: flex; gap: 8px; margin: 8px 0; }
+        .yaw-btn { flex: 1; height: 48px; border-radius: 8px; border: 2px solid rgba(102,126,234,0.7); background: rgba(0,0,0,0.4); color: #fff; font-size: 22px; touch-action: none; }
+        .yaw-btn:disabled { opacity: 0.35; }
+        .yaw-btn.on { background: rgba(102,126,234,0.6); }
+        .bars { display: flex; gap: 6px; align-items: flex-end; height: 70px; }
+        .bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; }
+        .bar-track { width: 100%; height: 52px; background: rgba(255,255,255,0.08); border-radius: 4px; position: relative; overflow: hidden; }
+        .bar-fill { position: absolute; bottom: 0; width: 100%; background: linear-gradient(#8e7cf0, #667eea); height: 0; transition: height 0.15s; }
+        .yaw-note { font-size: 10px; opacity: 0.75; margin-top: 4px; min-height: 12px; }
+
+        @media (max-height: 450px) {
+            .stick-base { width: 140px; height: 140px; }
+            .stick-knob { width: 45px; height: 45px; }
+            .btn { width: 46px; height: 46px; font-size: 18px; }
+            .stick-container, .center-buttons { bottom: 12px; }
+            .yaw-panel { top: 62px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="camera-bg">
+            <img id="camera-stream" alt="كاميرا">
+        </div>
+
+        <button class="toggle-btn" id="toggle-btn" title="إخفاء/إظهار التحكم">👁</button>
+
+        <div class="controls" id="controls">
+            <div class="telemetry">
+                <div class="telem-item"><div class="telem-label">الاتصال</div><div class="telem-value" id="link">—</div></div>
+                <div class="telem-item"><div class="telem-label">الوضع</div><div class="telem-value" id="mode">—</div></div>
+                <div class="telem-item"><div class="telem-label">التسليح</div><div class="telem-value" id="armed">—</div></div>
+                <div class="telem-item"><div class="telem-label">البطارية</div><div class="telem-value" id="battery">—</div></div>
+                <div class="telem-item"><div class="telem-label">الارتفاع</div><div class="telem-value"><span id="alt">—</span>م</div></div>
+                <div class="telem-item"><div class="telem-label">GPS</div><div class="telem-value" id="gps">—</div></div>
+            </div>
+
+            <div class="yaw-panel">
+                <label><input type="checkbox" id="demo-ok"> عرض أرضي (المراوح مفكوكة)</label>
+                <div class="yaw-btns">
+                    <button class="yaw-btn" id="yaw-left" disabled>⟲</button>
+                    <button class="yaw-btn" id="yaw-right" disabled>⟳</button>
+                </div>
+                <div class="bars" id="bars"></div>
+                <div class="yaw-note" id="yaw-note"></div>
+            </div>
+
+            <div class="stick-container stick-move">
+                <div class="stick-base" id="left-stick"><div class="stick-knob"></div></div>
+                <div class="stick-label">🕹️ الميل</div>
+            </div>
+
+            <div class="center-buttons">
+                <button class="btn" onclick="sendCommand('arm')" title="تسليح">⚡</button>
+                <button class="btn danger" onclick="sendCommand('disarm')" title="فصل">✕</button>
+                <button class="btn" onclick="sendCommand('takeoff')" title="إقلاع">↑</button>
+                <button class="btn" onclick="sendCommand('land')" title="هبوط">↓</button>
+            </div>
+
+            <div class="stick-container stick-alt">
+                <div class="stick-base" id="right-stick"><div class="stick-knob"></div></div>
+                <div class="stick-label">↻ اللف</div>
+            </div>
+
+            <div class="status" id="status">—</div>
+
+            <div class="spec" id="spec">
+                <div class="spec-head">
+                    <b>📡 الطيف (RTL-SDR)</b>
+                    <span>
+                        <button id="calib-btn">قياس المستوى الأساسي</button>
+                        <button id="spec-close">✕</button>
+                    </span>
+                </div>
+                <div class="spec-meta" id="spec-meta">—</div>
+                <div id="spec-bands"></div>
+                <div class="legend">
+                    <span><i style="background:#2ecc71"></i>نظيف</span>
+                    <span><i style="background:#f1c40f"></i>مرتفع +3dB</span>
+                    <span><i style="background:#ff4d4d"></i>مشغول/مشوش +6dB</span>
+                    <span><i style="background:#8a8f98"></i>بدون مستوى أساسي</span>
+                </div>
+                <div class="spec-err" id="spec-err"></div>
+            </div>
+
+            <div class="channels">
+                <div class="ch"><span class="dot" id="d-rc"></span>RC <small id="t-rc">—</small></div>
+                <div class="ch"><span class="dot" id="d-gps"></span>GPS <small id="t-gps">—</small></div>
+                <div class="ch"><span class="dot" id="d-4g"></span>4G <small id="t-4g">—</small></div>
+                <div class="ch"><span class="dot" id="d-rf"></span>RF <small id="t-rf">—</small></div>
+                <button class="events-btn" id="spec-btn">📡 الطيف</button>
+                <button class="events-btn" id="events-btn">📋 السجل</button>
+                <div class="events" id="events"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const $ = id => document.getElementById(id);
+
+        const cam = $('camera-stream');
+        let usingProxy = false;
+        cam.onerror = () => { if (!usingProxy) { usingProxy = true; cam.src = '/camera_feed'; } };
+        cam.src = 'http://' + location.hostname + ':8080/?action=stream';
+
+        $('toggle-btn').onclick = () => $('controls').classList.toggle('hidden');
+
+        function setupStick(stickId, onMove) {
+            const stickEl = document.getElementById(stickId);
+            const knobEl = stickEl.querySelector('.stick-knob');
+            let isPressed = false;
+            stickEl.addEventListener('mousedown', () => isPressed = true);
+            stickEl.addEventListener('mouseup', () => { isPressed = false; knobEl.style.transform = 'translate(0,0)'; onMove(0,0); });
+            stickEl.addEventListener('touchstart', (e) => { isPressed = true; e.preventDefault(); });
+            stickEl.addEventListener('touchend', () => { isPressed = false; knobEl.style.transform = 'translate(0,0)'; onMove(0,0); });
+            function handleMove(cx, cy) {
+                if (!isPressed) return;
+                const rect = stickEl.getBoundingClientRect();
+                const x = cx - rect.left - rect.width/2;
+                const y = cy - rect.top - rect.height/2;
+                const dist = Math.sqrt(x*x + y*y);
+                const maxDist = rect.width/2 - 35;
+                let fx = x, fy = y;
+                if (dist > maxDist) { const a = Math.atan2(y,x); fx = Math.cos(a)*maxDist; fy = Math.sin(a)*maxDist; }
+                knobEl.style.transform = `translate(${fx}px,${fy}px)`;
+                onMove(fx/maxDist, fy/maxDist);
+            }
+            stickEl.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY));
+            stickEl.addEventListener('touchmove', (e) => { handleMove(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); });
+        }
+        // [تعديل 4] كل التحكم يمر من حلقة وحدة: ترسل الحالة كاملة كل 200ms وأنت ضاغط
+        const dz = v => Math.abs(v) < 0.1 ? 0 : Math.max(-1, Math.min(1, v));
+        const sv = { r: 0, p: 0, y: 0 };      // r: يمين+، p: للخلف+، y: لف يمين+
+        const held = { move: false, yawStick: false, yawBtn: false };
+        let canControl = false, ctlTimer = null;
+
+        function anyHeld() { return held.move || held.yawStick || held.yawBtn; }
+        function sendCtl() {
+            fetch(`/stick?r=${sv.r.toFixed(2)}&p=${sv.p.toFixed(2)}&y=${sv.y.toFixed(2)}`, {cache: 'no-store'}).catch(() => {});
+        }
+        function ctlUpdate() {
+            if (anyHeld() && canControl) {
+                if (!ctlTimer) { sendCtl(); ctlTimer = setInterval(sendCtl, 200); }
+            } else if (ctlTimer) {
+                clearInterval(ctlTimer); ctlTimer = null;
+                fetch('/stick/center', {cache: 'no-store'}).catch(() => {});
+            }
+        }
+
+        // الجويستيك الأيمن: ميل أمامي/جانبي
+        setupStick('left-stick', (x, y) => {
+            held.move = (x !== 0 || y !== 0);
+            sv.r = dz(x); sv.p = dz(y);
+            ctlUpdate();
+        });
+        // الجويستيك الأيسر: لف (المحور الأفقي بس)
+        setupStick('right-stick', (x, y) => {
+            held.yawStick = (x !== 0 || y !== 0);
+            if (!held.yawBtn) sv.y = dz(x);
+            ctlUpdate();
+        });
+
+        // [جديد] أشرطة المحركات M1..M4 (مخرجات PWM من 1000 إلى 2000)
+        const bars = $('bars');
+        for (let i = 1; i <= 4; i++) {
+            bars.insertAdjacentHTML('beforeend',
+              `<div class="bar"><div class="bar-track"><div class="bar-fill" id="m${i}"></div></div><span>M${i}</span><span id="v${i}">—</span></div>`);
+        }
+
+        function setVal(id, text, cls) { const el = $(id); el.textContent = text; el.className = 'telem-value ' + (cls || ''); }
+
+        // [تعديل 5] حالة القنوات
+        const STATE_TXT = { ok: 'متصل', weak: 'ضعيف', lost: 'مقطوع', unknown: '؟' };
+        function setCh(name, state, txt) {
+            $('d-' + name).className = 'dot ' + (state || '');
+            $('t-' + name).textContent = txt || STATE_TXT[state] || '—';
+        }
+        $('events-btn').onclick = () => $('events').classList.toggle('open');
+
+        // [تعديل 7] لوحة الطيف: تتحدث كل ثانيتين وهي مفتوحة بس
+        const COLORS = { clear: '#2ecc71', warn: '#f1c40f', busy: '#ff4d4d', unknown: '#8a8f98' };
+        let specTimer = null;
+        function drawBand(canvas, band) {
+            const dpr = window.devicePixelRatio || 1;
+            const W = canvas.clientWidth, H = canvas.clientHeight;
+            canvas.width = W * dpr; canvas.height = H * dpr;
+            const g = canvas.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+            const ch = band.channels.filter(c => c.db !== null);
+            if (!ch.length) return;
+            const lo = Math.min(...ch.map(c => c.db)) - 3, hi = Math.max(...ch.map(c => c.peak ?? c.db)) + 3;
+            const y = v => H - 16 - (v - lo) / (hi - lo) * (H - 24);
+            const n = band.channels.length, bw = W / n;
+            band.channels.forEach((c, i) => {
+                if (c.db === null) return;
+                g.fillStyle = COLORS[c.state] || COLORS.unknown;
+                g.fillRect(i * bw + 1, y(c.db), bw - 2, H - 16 - y(c.db));
+            });
+            g.fillStyle = 'rgba(255,255,255,0.7)'; g.font = '10px Arial'; g.textAlign = 'center';
+            g.fillText(band.start + ' MHz', 30, H - 3); g.fillText(band.end + ' MHz', W - 30, H - 3);
+            g.textAlign = 'left'; g.fillText(hi.toFixed(0) + ' dB', 3, 11);
+        }
+        function renderSpec(d) {
+            $('spec-err').textContent = d.error || '';
+            if (!d.bands) { $('spec-bands').innerHTML = ''; $('spec-meta').textContent = '—'; return; }
+            const base = d.baseline_time ? new Date(d.baseline_time * 1000).toLocaleString('ar-SA') : 'ما انقاس';
+            $('spec-meta').textContent = `آخر مسح قبل ${d.age_s}s · كسب ${d.gain} · المستوى الأساسي: ${base}` +
+                (d.calibrating ? ` · جاري المعايرة ${d.calibrating}` : '') + ' · القيم dB نسبية';
+            const box = $('spec-bands');
+            d.bands.forEach(b => {
+                let el = document.getElementById('band-' + b.id);
+                if (!el) {
+                    box.insertAdjacentHTML('beforeend',
+                        `<div class="band" id="band-${b.id}"><div class="band-title"><span>${b.name}</span><span class="bs"></span></div><canvas></canvas></div>`);
+                    el = document.getElementById('band-' + b.id);
+                }
+                const busy = b.channels.filter(c => c.state === 'busy').length;
+                const clear = b.channels.filter(c => c.state === 'clear').length;
+                el.querySelector('.bs').textContent = !b.has_baseline ? 'بدون معايرة' :
+                    (b.alert ? '⚠ اشتباه تشويش · ' : '') + `${clear} نظيفة · ${busy} مشغولة`;
+                el.querySelector('.bs').style.color = b.alert ? '#ff6b6b' : '';
+                drawBand(el.querySelector('canvas'), b);
+            });
+        }
+        function pollSpec() {
+            fetch('/sdr', {cache: 'no-store'}).then(r => r.json()).then(renderSpec)
+                .catch(() => $('spec-err').textContent = 'السيرفر ما يرد');
+        }
+        $('spec-btn').onclick = () => {
+            const open = $('spec').classList.toggle('open');
+            if (open) { pollSpec(); specTimer = setInterval(pollSpec, 2000); }
+            else { clearInterval(specTimer); specTimer = null; }
+        };
+        $('spec-close').onclick = () => $('spec-btn').onclick();
+        $('calib-btn').onclick = () => {
+            if (!confirm('المعايرة تفترض إن ما فيه تشويش حولك الحين. نكمل؟')) return;
+            fetch('/sdr/baseline', {method: 'POST'}).then(r => r.json())
+                .then(d => $('spec-err').textContent = d.msg || '').catch(() => {});
+        };
+        let lastOk = 0;
+        setInterval(() => {   // الـ4G: إذا الموقع ما وصله رد من الـPi
+            const age = (performance.now() - lastOk) / 1000;
+            if (lastOk && age > 3) setCh('4g', 'lost', 'مقطوع ' + Math.round(age) + 's');
+        }, 1000);
+
+        function updateTelemetry() {
+            const t0 = performance.now();
+            fetch('/telemetry', {cache: 'no-store'}).then(r => r.json()).then(d => {
+                const rtt = Math.round(performance.now() - t0);
+                lastOk = performance.now();
+                setCh('4g', rtt > 1500 ? 'weak' : 'ok', rtt + 'ms');
+                if (d.channels) {
+                    const RF_TXT = { ok: ['ok', 'طبيعي'], alert: ['lost', 'تشويش؟'], nobase: ['weak', 'بدون معايرة'],
+                                     error: ['lost', 'خطأ'], stale: ['weak', 'متوقف'], off: ['', 'غير شغال'] };
+                    const rf = RF_TXT[d.channels.rf] || ['', '—'];
+                    setCh('rf', rf[0], rf[1]);
+                    setCh('rc', d.channels.rc);
+                    const g = d.channels.gps;
+                    setCh('gps', g, d.gps_sats !== undefined && g !== 'unknown' ? STATE_TXT[g] + ' · ' + d.gps_sats : null);
+                }
+                if (Array.isArray(d.events)) {
+                    $('events').innerHTML = d.events.length ? d.events.slice().reverse().map(e => {
+                        const cls = e.channel === 'PIXHAWK' ? 'ev-px' : 'ev-' + e.state;
+                        return `<div class="${cls}">${e.time} ${e.channel}: ${e.state}</div>`;
+                    }).join('') : '<div>ما فيه أحداث</div>';
+                }
+                setVal('link', d.link_ok ? 'متصل' : 'منقطع', d.link_ok ? 'ok' : 'bad');
+                setVal('mode', d.mode || '—');
+                if (d.armed === null || d.armed === undefined) setVal('armed', '—');
+                else setVal('armed', d.armed ? 'ARMED' : 'DISARMED', d.armed ? 'bad' : 'ok');
+                if (typeof d.voltage === 'number') {
+                    const c = d.voltage / 3;
+                    setVal('battery', d.voltage.toFixed(1) + 'V', c < 3.5 ? 'bad' : c < 3.7 ? 'warn' : 'ok');
+                }
+                if (typeof d.altitude === 'number') $('alt').textContent = d.altitude.toFixed(1);
+                if (d.gps_fix !== undefined) setVal('gps', 'fix ' + d.gps_fix + ' / ' + d.gps_sats);
+                if (Array.isArray(d.motors)) {
+                    d.motors.forEach((pwm, i) => {
+                        const pct = Math.max(0, Math.min(100, (pwm - 1000) / 10));
+                        $('m' + (i + 1)).style.height = pct + '%';
+                        $('v' + (i + 1)).textContent = pwm;
+                    });
+                }
+                canControl = $('demo-ok').checked && d.armed === true && d.mode === 'STABILIZE';
+                $('yaw-left').disabled = $('yaw-right').disabled = !canControl;
+                if (!canControl) { held.yawBtn = false; ctlUpdate(); }
+                $('yaw-note').textContent = d.ctl_active ? 'التحكم من الموقع شغال' :
+                    (!$('demo-ok').checked ? 'فعّل العرض الأرضي' : !d.armed ? 'سلّح أول' :
+                     d.mode !== 'STABILIZE' ? 'الوضع لازم STABILIZE' : 'جاهز');
+            }).catch(() => { setVal('link', 'السيرفر ما يرد', 'bad'); setCh('4g', 'lost', 'ما يرد'); });
+        }
+
+        function sendCommand(cmd) {
+            $('status').textContent = cmd + '...';
+            fetch(`/command/${cmd}`).then(r => r.json()).then(d => {
+                $('status').textContent = d.status === 'ok' ? `✔ ${cmd}` :
+                    `✖ ${cmd}: ${d.result || d.msg || d.status}`;
+            }).catch(() => $('status').textContent = '✖ فشل الاتصال');
+        }
+
+        // أزرار اللف: لف كامل وأنت ضاغط
+        function yawBtnStop() {
+            if (held.yawBtn) { held.yawBtn = false; sv.y = 0; }
+            $('yaw-left').classList.remove('on'); $('yaw-right').classList.remove('on');
+            ctlUpdate();
+        }
+        [['yaw-left', -1], ['yaw-right', 1]].forEach(([id, dir]) => {
+            const b = $(id);
+            b.addEventListener('pointerdown', e => {
+                e.preventDefault();
+                if (b.disabled) return;
+                held.yawBtn = true; sv.y = dir; b.classList.add('on');
+                ctlUpdate();
+            });
+            ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, yawBtnStop));
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) { held.move = held.yawStick = held.yawBtn = false; sv.r = sv.p = sv.y = 0; ctlUpdate(); }
+        });
+
+        $('demo-ok').addEventListener('change', e => {
+            if (e.target.checked && !confirm('متأكد إن المراوح مفكوكة؟ الثروتل بيرتفع لما تضغط اللف.')) e.target.checked = false;
+        });
+
+        setInterval(updateTelemetry, 1000);
+        updateTelemetry();
+    </script>
+</body>
+</html>

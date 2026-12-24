@@ -1,0 +1,13 @@
+[Unit]
+Description=RTL-SDR spectrum scanner for drone control site
+After=network.target
+
+[Service]
+User=drone
+WorkingDirectory=/home/drone/drone_control
+ExecStart=/usr/bin/python3 /home/drone/drone_control/sdr_scanner.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
